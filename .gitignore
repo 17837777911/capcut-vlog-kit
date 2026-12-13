@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+.venv314/
+
+# 生成物：素材与音频体积大，按需重新生成
+assets/*.wav
+assets/*.mp3
+meta.json
+covers/
+*.mp4
