@@ -3,6 +3,9 @@
 开头强化：受众标签 + 利益点主张；第三版流行向 lo-fi pop；章节标签 + 描边字幕。
 这是完整成片的实现范例：换项目时改 GROUPS / VOICE_TEXT / ENDING 即可。
 
+若存在 voice_timing.json（align_voice.py 产出），字幕按识别出的真实起止对齐；
+否则退回「音频时长 + 呼吸留白」估算。
+
 可用环境变量 DRAFT_NAME 覆盖草稿名（自检时避免覆盖正式草稿）。
 """
 import json
@@ -105,6 +108,15 @@ if not os.path.exists(bgm_src):
     missing.append(bgm_src)
 assert not missing, "素材缺失：\n" + "\n".join(missing)
 voices = {k: adur(p) for k, p in vpath.items()}
+
+# 若跑过 align_voice.py，用语音识别的真实起止时间对齐字幕；没有则退回按音频时长估算
+TIMING = {}
+timing_path = os.path.join(BASE, "..", "voice_timing.json")
+if os.path.exists(timing_path):
+    with open(timing_path, encoding="utf-8") as f:
+        for name, v in json.load(f).items():
+            TIMING[os.path.splitext(name)[0]] = v
+    print("已载入 voice_timing.json，字幕按识别时间对齐")
 
 GRID = BEAT / 2          # 半拍网格，切点更密
 PAD = 0.35               # 配音后的呼吸留白
@@ -273,8 +285,15 @@ for label, st in (("01 · 一个人的晚饭", gstart("v2a")),
 for g in GROUPS:
     if g.get("vk"):
         st = g["start"] + 0.15
-        en = min(g["end_t"] - 0.12, st + voices[g["vk"]] + 0.45)
-        add_text(VOICE_TEXT[g["vk"]], st, en, 7.5, -0.27, border=BODY_BORDER,
+        tim = TIMING.get(VFILE[g["vk"]])
+        if tim and tim.get("segments"):
+            # 识别出的首句起点 / 末句终点，前留 40ms、后留 300ms
+            sub_start = max(g["start"], st + tim["segments"][0]["start"] - 0.04)
+            sub_end = min(g["end_t"] - 0.12, st + tim["segments"][-1]["end"] + 0.30)
+        else:
+            sub_start = st
+            sub_end = min(g["end_t"] - 0.12, st + voices[g["vk"]] + 0.45)
+        add_text(VOICE_TEXT[g["vk"]], sub_start, sub_end, 7.5, -0.27, border=BODY_BORDER,
                  intro=d.TextIntro.向上滑动, intro_dur="0.35s")
     elif g.get("sub"):
         add_text(g["sub"], g["start"] + 0.2, g["end_t"] - 0.15, 7.5, -0.27,
